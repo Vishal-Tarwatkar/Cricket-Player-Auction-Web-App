@@ -1,0 +1,160 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocExists() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserRole() {
+      return userDocExists()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : 'viewer';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserRole() == 'admin';
+    }
+
+    function isOperatorOrAdmin() {
+      return isSignedIn() && getUserRole() in ['admin', 'operator'];
+    }
+
+    function isValidRole(role) {
+      return role in ['admin', 'operator', 'viewer'];
+    }
+
+    // -------------------------------------------------------------------------
+    // First-Admin Bootstrap Lock
+    // Allows the very first authenticated user to claim admin ONLY once when
+    // config/bootstrap does not yet exist.
+    // -------------------------------------------------------------------------
+    match /config/bootstrap {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && !exists(/databases/$(database)/documents/config/bootstrap)
+        && request.resource.data.firstAdminUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // User Profiles & Roles
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      // Users can read their own profile; Admins can read all user profiles.
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      // New users can create their own profile as 'viewer', OR as 'admin'
+      // exclusively during the one-time first-admin bootstrap transaction.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && isValidRole(request.resource.data.role)
+        && (
+          request.resource.data.role == 'viewer'
+          || (
+            request.resource.data.role == 'admin'
+            && !exists(/databases/$(database)/documents/config/bootstrap)
+            && getAfter(/databases/$(database)/documents/config/bootstrap).data.firstAdminUid == request.auth.uid
+          )
+        );
+
+      // Admins can update any user's role or metadata.
+      // Regular users can update their own displayName without changing their role,
+      // OR claim first-admin if config/bootstrap does not yet exist.
+      allow update: if (
+          isAdmin()
+          && isValidRole(request.resource.data.role)
+        ) || (
+          isSignedIn()
+          && request.auth.uid == userId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        ) || (
+          isSignedIn()
+          && request.auth.uid == userId
+          && request.resource.data.role == 'admin'
+          && !exists(/databases/$(database)/documents/config/bootstrap)
+          && getAfter(/databases/$(database)/documents/config/bootstrap).data.firstAdminUid == request.auth.uid
+        );
+
+      allow delete: if isAdmin() && request.auth.uid != userId;
+    }
+
+    // -------------------------------------------------------------------------
+    // Seasons, Teams, Players, Auction State & History
+    // Publicly readable so live spectators & signed-in Viewers can watch,
+    // while all writes are strictly enforced by role.
+    // (To require login for viewing, change `allow read: if true;` to `if isSignedIn();`)
+    // -------------------------------------------------------------------------
+    match /seasons/{seasonId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+
+      match /teams/{teamId} {
+        allow read: if true;
+        allow create, delete: if isAdmin();
+
+        // Operators can only update financial/squad counters during live sales.
+        // Admins can edit team details, colors, limits, or delete/reset.
+        allow update: if isAdmin()
+          || (
+            isOperatorOrAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'spent',
+              'playerCount',
+              'updatedAt'
+            ])
+            && request.resource.data.spent is number
+            && request.resource.data.spent >= 0
+            && request.resource.data.playerCount is int
+            && request.resource.data.playerCount >= 0
+          );
+      }
+
+      match /players/{playerId} {
+        allow read: if true;
+        allow create, delete: if isAdmin();
+
+        // Operators CANNOT modify an already-sold player (prevents duplicate sales
+        // or accidental reassignment). Only Admins can make audited corrections.
+        allow update: if isAdmin()
+          || (
+            isOperatorOrAdmin()
+            && resource.data.status != 'sold'
+            && request.resource.data.status in ['available', 'unsold', 'sold']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status',
+              'soldToTeamId',
+              'soldToTeamName',
+              'soldPrice',
+              'soldInRound',
+              'soldAt',
+              'lastUnsoldRound',
+              'updatedAt'
+            ])
+          );
+      }
+
+      match /auction/{docId} {
+        allow read: if true;
+        allow write: if isOperatorOrAdmin();
+      }
+
+      match /history/{eventId} {
+        allow read: if true;
+        allow create: if isOperatorOrAdmin();
+        // Audit log is append-only; only demo events may be removed by Admin cleanup.
+        allow update: if false;
+        allow delete: if isAdmin() && resource.data.isDemo == true;
+      }
+    }
+  }
+}

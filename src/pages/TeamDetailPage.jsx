@@ -1,0 +1,233 @@
+import { ArrowLeft, Download, Users } from 'lucide-react';
+import { useMemo } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import PlayerAvatar from '../components/PlayerAvatar.jsx';
+import { DemoBadge } from '../components/StatusBadge.jsx';
+import { useSeason } from '../context/SeasonContext.jsx';
+import { getEffectiveBasePrice, getTeamAuctionStatus } from '../lib/auctionRules.js';
+import { formatCurrency, formatTimestamp } from '../lib/formatters.js';
+
+export default function TeamDetailPage() {
+  const { teamId } = useParams();
+  const { teamsById, players, season, loading } = useSeason();
+  const team = teamsById[teamId];
+
+  const roster = useMemo(() => {
+    return players
+      .filter((p) => p.status === 'sold' && p.soldToTeamId === teamId)
+      .sort((a, b) => Number(b.soldPrice || 0) - Number(a.soldPrice || 0));
+  }, [players, teamId]);
+
+  const specialtyBreakdown = useMemo(() => {
+    const counts = {};
+    roster.forEach((p) => {
+      const key = p.specialty || 'Other';
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.entries(counts);
+  }, [roster]);
+
+  const handleDownloadSheet = () => {
+    if (!team) return;
+    const rows = [
+      ['Player Name', 'Specialty', 'Base Price', 'Purchase Price', 'Round'],
+      ...roster.map((p) => [
+        `"${String(p.name).replace(/"/g, '""')}"`,
+        `"${String(p.specialty || '').replace(/"/g, '""')}"`,
+        getEffectiveBasePrice(p, season),
+        p.soldPrice || 0,
+        p.soldInRound || 1,
+      ]),
+    ];
+    const csv = rows.map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(team.shortName || team.name).toLowerCase().replace(/\s+/g, '-')}-roster.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) {
+    return (
+      <div className="py-20 text-center text-sm text-slate-400">Loading team roster...</div>
+    );
+  }
+
+  if (!team) {
+    return (
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center space-y-4">
+        <p className="text-slate-300">Team not found.</p>
+        <Link
+          to="/teams"
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Teams
+        </Link>
+      </div>
+    );
+  }
+
+  const status = getTeamAuctionStatus(team, season);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <Link
+          to="/teams"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-400 hover:text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          All Teams
+        </Link>
+
+        <button
+          type="button"
+          onClick={handleDownloadSheet}
+          disabled={roster.length === 0}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"
+        >
+          <Download className="h-4 w-4" />
+          Export Player Sheet (CSV)
+        </button>
+      </div>
+
+      {/* Team Hero Card */}
+      <section className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/90 p-6">
+        <div
+          className="absolute inset-x-0 top-0 h-2"
+          style={{ backgroundColor: team.color || '#10b981' }}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span
+                className="inline-flex h-8 items-center rounded-lg px-2.5 font-display text-sm font-extrabold text-slate-950"
+                style={{ backgroundColor: team.color || '#10b981' }}
+              >
+                {team.shortName || 'TEAM'}
+              </span>
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                {team.name}
+              </h1>
+              {team.isDemo && <DemoBadge />}
+            </div>
+            {team.captainName && (
+              <p className="mt-2 text-sm text-slate-400">
+                Captain / Manager: <span className="text-slate-200 font-medium">{team.captainName}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
+              <span className="block text-slate-400">Squad Size</span>
+              <span className="mt-0.5 block font-mono-num text-xl font-bold text-white">
+                {status.playerCount}
+                {season?.enableSquadLimit ? ` / ${status.maxSquad}` : ''}
+              </span>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
+              <span className="block text-slate-400">Total Spent</span>
+              <span className="mt-0.5 block font-mono-num text-xl font-bold text-amber-300">
+                {formatCurrency(status.spent, season)}
+              </span>
+            </div>
+            {season?.enablePurseLimit && (
+              <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
+                <span className="block text-slate-400">Purse Left</span>
+                <span className="mt-0.5 block font-mono-num text-xl font-bold text-emerald-300">
+                  {formatCurrency(status.remainingPurse, season)}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {specialtyBreakdown.length > 0 && (
+          <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-800/80 pt-4">
+            {specialtyBreakdown.map(([spec, count]) => (
+              <span
+                key={spec}
+                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1 text-xs font-medium text-slate-300"
+              >
+                {spec}: <strong className="font-mono-num text-white">{count}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Roster / Player Sheet */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden">
+        <div className="border-b border-slate-800 px-5 py-4 flex items-center justify-between">
+          <h2 className="font-display text-lg font-bold text-white">
+            Team Player Sheet ({roster.length})
+          </h2>
+        </div>
+
+        {roster.length === 0 ? (
+          <div className="p-12 text-center space-y-2">
+            <Users className="mx-auto h-9 w-9 text-slate-600" />
+            <p className="text-sm text-slate-400">
+              No players purchased by {team.name} yet.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-950/80 text-xs uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="px-5 py-3">#</th>
+                  <th className="px-5 py-3">Player</th>
+                  <th className="px-5 py-3">Specialty</th>
+                  <th className="px-5 py-3">Base Price</th>
+                  <th className="px-5 py-3">Purchase Price</th>
+                  <th className="px-5 py-3">Round</th>
+                  <th className="px-5 py-3">Acquired</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {roster.map((player, idx) => (
+                  <tr key={player.id} className="hover:bg-slate-800/40">
+                    <td className="px-5 py-3.5 font-mono-num text-xs text-slate-400">
+                      {idx + 1}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <PlayerAvatar
+                          name={player.name}
+                          photoUrl={player.photoUrl}
+                          size="sm"
+                          accentColor={team.color}
+                        />
+                        <span className="font-semibold text-white">{player.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5 text-amber-300/90 font-medium">
+                      {player.specialty}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono-num text-slate-300">
+                      {formatCurrency(getEffectiveBasePrice(player, season), season)}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono-num font-bold text-emerald-300">
+                      {formatCurrency(player.soldPrice, season)}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono-num text-xs text-slate-400">
+                      R{player.soldInRound || 1}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-slate-400">
+                      {formatTimestamp(player.soldAt)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
