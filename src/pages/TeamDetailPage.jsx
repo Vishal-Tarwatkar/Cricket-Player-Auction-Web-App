@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PlayerAvatar from '../components/PlayerAvatar.jsx';
 import { DemoBadge } from '../components/StatusBadge.jsx';
+import TeamLogo from '../components/TeamLogo.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
 import { getEffectiveBasePrice, getTeamAuctionStatus } from '../lib/auctionRules.js';
 import { formatCurrency, formatTimestamp } from '../lib/formatters.js';
@@ -101,24 +102,27 @@ export default function TeamDetailPage() {
           style={{ backgroundColor: team.color || '#10b981' }}
         />
         <div className="flex flex-wrap items-center justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span
-                className="inline-flex h-8 items-center rounded-lg px-2.5 font-display text-sm font-extrabold text-slate-950"
-                style={{ backgroundColor: team.color || '#10b981' }}
-              >
-                {team.shortName || 'TEAM'}
-              </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-                {team.name}
-              </h1>
-              {team.isDemo && <DemoBadge />}
+          <div className="flex items-center gap-4">
+            <TeamLogo team={team} size="lg" />
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
+                  {team.name}
+                </h1>
+                {team.isDemo && <DemoBadge />}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-400">
+                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono-num text-xs font-bold text-slate-200">
+                  {team.shortName || 'TEAM'}
+                </span>
+                {team.captainName && (
+                  <span>
+                    Captain / Manager:{' '}
+                    <span className="text-slate-200 font-medium">{team.captainName}</span>
+                  </span>
+                )}
+              </div>
             </div>
-            {team.captainName && (
-              <p className="mt-2 text-sm text-slate-400">
-                Captain / Manager: <span className="text-slate-200 font-medium">{team.captainName}</span>
-              </p>
-            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">

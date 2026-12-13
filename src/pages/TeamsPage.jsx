@@ -2,6 +2,7 @@ import { ArrowRight, Trophy } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { DemoBadge } from '../components/StatusBadge.jsx';
+import TeamLogo from '../components/TeamLogo.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
 import { getTeamAuctionStatus } from '../lib/auctionRules.js';
 import { formatCurrency } from '../lib/formatters.js';
@@ -68,24 +69,26 @@ export default function TeamsPage() {
                 />
 
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="inline-flex h-7 items-center rounded-lg px-2 font-display text-xs font-extrabold text-slate-950"
-                        style={{ backgroundColor: team.color || '#10b981' }}
-                      >
-                        {team.shortName || 'TEAM'}
-                      </span>
-                      <h2 className="font-display text-lg font-bold text-white group-hover:text-emerald-300 transition">
-                        {team.name}
-                      </h2>
-                      {team.isDemo && <DemoBadge />}
+                  <div className="flex items-center gap-3">
+                    <TeamLogo team={team} size="md" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h2 className="font-display text-lg font-bold text-white group-hover:text-emerald-300 transition">
+                          {team.name}
+                        </h2>
+                        {team.isDemo && <DemoBadge />}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                        <span className="font-mono-num font-semibold text-slate-300">
+                          {team.shortName || 'TEAM'}
+                        </span>
+                        {team.captainName && (
+                          <span>
+                            • Captain: <span className="text-slate-200">{team.captainName}</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {team.captainName && (
-                      <p className="mt-1 text-xs text-slate-400">
-                        Captain: <span className="text-slate-200">{team.captainName}</span>
-                      </p>
-                    )}
                   </div>
 
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-emerald-300">

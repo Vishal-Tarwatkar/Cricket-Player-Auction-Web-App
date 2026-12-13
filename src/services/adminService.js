@@ -12,10 +12,15 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { DEMO_TEAMS, generateDemoPlayers } from '../data/demoData.js';
 import { DEFAULT_SEASON_CONFIG } from '../lib/auctionRules.js';
-import { db, DEFAULT_SEASON_ID, isFirebaseConfigured, storage } from '../lib/firebase.js';
+import {
+  cloudinaryConfig,
+  db,
+  DEFAULT_SEASON_ID,
+  isCloudinaryConfigured,
+  isFirebaseConfigured,
+} from '../lib/firebase.js';
 
 function assertDb() {
   if (!isFirebaseConfigured || !db) {
@@ -109,6 +114,7 @@ export async function upsertTeam(seasonId = DEFAULT_SEASON_ID, teamData, teamId 
     name: String(teamData.name || '').trim(),
     shortName: String(teamData.shortName || '').trim().toUpperCase().slice(0, 5),
     color: teamData.color || '#10b981',
+    logoUrl: String(teamData.logoUrl || '').trim(),
     captainName: String(teamData.captainName || '').trim(),
     purseLimit: teamData.purseLimit ? Number(teamData.purseLimit) : null,
     updatedAt: serverTimestamp(),
@@ -137,10 +143,55 @@ export async function deleteTeam(seasonId = DEFAULT_SEASON_ID, team) {
 // Players CRUD, Storage Upload & CSV Bulk Import
 // ---------------------------------------------------------------------------
 
-export async function uploadPlayerPhoto(seasonId = DEFAULT_SEASON_ID, file) {
-  if (!isFirebaseConfigured || !storage) {
-    throw new Error('Firebase Storage is not configured.');
-  }
+/**
+ * Resize and compress an image file in the browser into a compact JPEG Data URL
+ * (~15-35 KB) so player avatars can be stored directly in free Firestore
+ * without needing Firebase Storage (Blaze plan) or any paid service.
+ */
+function compressImageToDataUrl(file, maxSize = 320, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unsupported or corrupted image file.'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxSize || height > maxSize) {
+          const ratio = Math.min(maxSize / width, maxSize / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas compression unavailable in this browser.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > 350_000) {
+          reject(new Error('Compressed image is still too large. Please pick a smaller photo.'));
+          return;
+        }
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * Free photo upload:
+ * 1. If Cloudinary env vars are set, uploads to Cloudinary's free CDN (unsigned preset).
+ * 2. Otherwise, compresses to a lightweight avatar Data URL stored directly in Firestore.
+ */
+export async function uploadImageAsset(file) {
   if (!file) throw new Error('No file selected.');
   if (!file.type.startsWith('image/')) {
     throw new Error('Only image files are allowed.');
@@ -149,10 +200,28 @@ export async function uploadPlayerPhoto(seasonId = DEFAULT_SEASON_ID, file) {
     throw new Error('Image must be smaller than 5 MB.');
   }
 
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  const storageRef = ref(storage, `seasons/${seasonId}/players/${Date.now()}_${safeName}`);
-  await uploadBytes(storageRef, file, { contentType: file.type });
-  return getDownloadURL(storageRef);
+  if (isCloudinaryConfigured) {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', cloudinaryConfig.uploadPreset);
+
+    const response = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudinaryConfig.cloudName}/image/upload`,
+      { method: 'POST', body: formData }
+    );
+    const data = await response.json();
+    if (!response.ok || !data.secure_url) {
+      throw new Error(data?.error?.message || 'Cloudinary upload failed.');
+    }
+    return { url: data.secure_url, provider: 'cloudinary' };
+  }
+
+  const dataUrl = await compressImageToDataUrl(file);
+  return { url: dataUrl, provider: 'inline' };
+}
+
+export async function uploadPlayerPhoto(_seasonId = DEFAULT_SEASON_ID, file) {
+  return uploadImageAsset(file);
 }
 
 export async function upsertPlayer(seasonId = DEFAULT_SEASON_ID, playerData, playerId = null, existingPlayersCount = 0) {

@@ -23,6 +23,7 @@ import AuthModal from '../components/AuthModal.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import PlayerAvatar from '../components/PlayerAvatar.jsx';
 import { DemoBadge, PlayerStatusBadge, RoleBadge } from '../components/StatusBadge.jsx';
+import TeamLogo from '../components/TeamLogo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
 import { SPECIALTIES } from '../lib/auctionRules.js';
@@ -39,6 +40,7 @@ import {
   seedDemoSeasonData,
   subscribeToAllUsers,
   updateUserRole,
+  uploadImageAsset,
   uploadPlayerPhoto,
   upsertPlayer,
   upsertTeam,
@@ -475,14 +477,43 @@ function TeamsTab({ seasonId, season, teams }) {
     name: '',
     shortName: '',
     color: '#10b981',
+    logoUrl: '',
     captainName: '',
     purseLimit: '',
   });
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const resetForm = () => {
     setEditingId(null);
-    setForm({ name: '', shortName: '', color: '#10b981', captainName: '', purseLimit: '' });
+    setForm({
+      name: '',
+      shortName: '',
+      color: '#10b981',
+      logoUrl: '',
+      captainName: '',
+      purseLimit: '',
+    });
+  };
+
+  const handleLogoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const result = await uploadImageAsset(file);
+      setForm((f) => ({ ...f, logoUrl: result.url }));
+      toast.success(
+        result.provider === 'cloudinary'
+          ? 'Team logo uploaded to Cloudinary!'
+          : 'Team logo compressed and attached (free inline storage)!'
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Team logo upload failed');
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -547,6 +578,56 @@ function TeamsTab({ seasonId, season, teams }) {
 
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1">
+            Team Logo URL (or upload free below)
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={form.logoUrl.startsWith('data:image/') ? '' : form.logoUrl}
+              onChange={(e) => setForm((f) => ({ ...f, logoUrl: e.target.value }))}
+              placeholder={
+                form.logoUrl.startsWith('data:image/')
+                  ? 'Compressed logo attached (paste https:// URL to replace)'
+                  : 'https://...'
+              }
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+            />
+            {form.logoUrl && (
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, logoUrl: '' }))}
+                className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs text-slate-300 hover:text-white"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+              <Upload className="h-3.5 w-3.5" />
+              {uploadingLogo ? 'Processing...' : 'Upload Logo (Free)'}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleLogoUpload}
+                disabled={uploadingLogo}
+                className="hidden"
+              />
+            </label>
+            <TeamLogo
+              team={{
+                name: form.name || 'Team',
+                shortName: form.shortName || 'TEAM',
+                color: form.color,
+                logoUrl: form.logoUrl,
+              }}
+              size="sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-medium text-slate-300 mb-1">
             Captain / Manager (optional)
           </label>
           <input
@@ -573,7 +654,7 @@ function TeamsTab({ seasonId, season, teams }) {
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || uploadingLogo}
             className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
@@ -608,12 +689,7 @@ function TeamsTab({ seasonId, season, teams }) {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3"
               >
                 <div className="flex items-center gap-3">
-                  <span
-                    className="inline-flex h-8 w-12 items-center justify-center rounded-lg font-display text-xs font-extrabold text-slate-950"
-                    style={{ backgroundColor: t.color || '#10b981' }}
-                  >
-                    {t.shortName}
-                  </span>
+                  <TeamLogo team={t} size="sm" />
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-white">{t.name}</span>
@@ -634,6 +710,7 @@ function TeamsTab({ seasonId, season, teams }) {
                         name: t.name || '',
                         shortName: t.shortName || '',
                         color: t.color || '#10b981',
+                        logoUrl: t.logoUrl || '',
                         captainName: t.captainName || '',
                         purseLimit: t.purseLimit || '',
                       });
@@ -698,13 +775,18 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
     if (!file) return;
     setUploadingPhoto(true);
     try {
-      const url = await uploadPlayerPhoto(seasonId, file);
-      setForm((f) => ({ ...f, photoUrl: url }));
-      toast.success('Photo uploaded to Firebase Storage');
+      const result = await uploadPlayerPhoto(seasonId, file);
+      setForm((f) => ({ ...f, photoUrl: result.url }));
+      toast.success(
+        result.provider === 'cloudinary'
+          ? 'Photo uploaded to Cloudinary!'
+          : 'Photo compressed and attached (free inline storage)!'
+      );
     } catch (err) {
       toast.error(err?.message || 'Photo upload failed');
     } finally {
       setUploadingPhoto(false);
+      e.target.value = '';
     }
   };
 
@@ -827,26 +909,46 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1">
-              Photo URL (or upload below)
+              Photo URL (or upload free below)
             </label>
-            <input
-              type="url"
-              value={form.photoUrl}
-              onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))}
-              placeholder="https://..."
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
-            />
-            <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
-              <Upload className="h-3.5 w-3.5" />
-              {uploadingPhoto ? 'Uploading...' : 'Upload Image to Firebase Storage'}
+            <div className="flex items-center gap-2">
               <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                disabled={uploadingPhoto}
-                className="hidden"
+                type="text"
+                value={form.photoUrl.startsWith('data:image/') ? '' : form.photoUrl}
+                onChange={(e) => setForm((f) => ({ ...f, photoUrl: e.target.value }))}
+                placeholder={
+                  form.photoUrl.startsWith('data:image/')
+                    ? 'Compressed photo attached (paste https:// URL to replace)'
+                    : 'https://...'
+                }
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
               />
-            </label>
+              {form.photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, photoUrl: '' }))}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs text-slate-300 hover:text-white"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingPhoto ? 'Processing...' : 'Upload Image (Free)'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  disabled={uploadingPhoto}
+                  className="hidden"
+                />
+              </label>
+              {form.photoUrl && (
+                <PlayerAvatar name={form.name || 'Preview'} photoUrl={form.photoUrl} size="sm" />
+              )}
+            </div>
           </div>
 
           <div className="flex gap-2">

@@ -17,6 +17,7 @@ import { Link } from 'react-router-dom';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import PlayerAvatar from '../components/PlayerAvatar.jsx';
 import { DemoBadge, PlayerStatusBadge } from '../components/StatusBadge.jsx';
+import TeamLogo from '../components/TeamLogo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
 import {
@@ -405,12 +406,7 @@ export default function LiveAuctionPage() {
                           Leading Bid
                         </span>
                         <div className="mt-0.5 flex items-center gap-2">
-                          <span
-                            className="inline-flex h-5 items-center rounded px-1.5 font-display text-[11px] font-extrabold text-slate-950"
-                            style={{ backgroundColor: leadingTeam.color || '#10b981' }}
-                          >
-                            {leadingTeam.shortName || 'TEAM'}
-                          </span>
+                          <TeamLogo team={leadingTeam} size="xs" />
                           <span className="text-sm font-bold text-white">
                             {leadingTeam.name}
                           </span>
@@ -531,10 +527,7 @@ export default function LiveAuctionPage() {
                               }`}
                             >
                               <div className="flex w-full items-center justify-between gap-1.5">
-                                <span
-                                  className="h-3 w-3 rounded-full shrink-0"
-                                  style={{ backgroundColor: team.color || '#10b981' }}
-                                />
+                                <TeamLogo team={team} size="xs" />
                                 <span className="font-display text-xs font-extrabold tracking-wide text-white truncate flex-1">
                                   {team.shortName || team.name}
                                 </span>
@@ -840,10 +833,7 @@ export default function LiveAuctionPage() {
                       className="flex items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/70 px-3 py-2.5 hover:border-slate-700 hover:bg-slate-800/60 transition"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="h-3 w-3 rounded-full shrink-0"
-                          style={{ backgroundColor: team.color || '#10b981' }}
-                        />
+                        <TeamLogo team={team} size="sm" />
                         <div className="min-w-0">
                           <div className="truncate text-sm font-semibold text-white">
                             {team.name}

@@ -49,8 +49,8 @@ A real-time, stadium-inspired cricket player auction control room built with **V
 - `config/bootstrap` — One-time lock document created when the First Admin registers (`initialized: true`, `firstAdminUid`, `createdAt`).
 - `users/{uid}` — User profile (`email`, `displayName`, `role`: `'admin' | 'operator' | 'viewer'`, `createdAt`, `updatedAt`).
 - `seasons/{seasonId}` (default `season-7`) — Season configuration (`name`, `currencyLabel`, `currencyPosition`, `basePrice`, `bidStep`, `enablePurseLimit`, `defaultTeamPurse`, `enableSquadLimit`, `maxSquadSize`, `playerOrder`).
-- `seasons/{seasonId}/auction/state` — Live auction state (`status`: `'idle' | 'active' | 'round_complete'`, `roundNumber`, `roundPool`: `'available' | 'unsold'`, `currentPlayerId`, `updatedAt`, `updatedBy`).
-- `seasons/{seasonId}/teams/{teamId}` — Team records (`name`, `shortName`, `color`, `captainName`, `purseLimit`, `spent`, `playerCount`, `isDemo`).
+- `seasons/{seasonId}/auction/state` — Live auction state (`status`: `'idle' | 'active' | 'round_complete'`, `roundNumber`, `roundPool`: `'available' | 'unsold'`, `currentPlayerId`, `currentBid`, `leadingTeamId`, `leadingTeamName`, `updatedAt`, `updatedBy`).
+- `seasons/{seasonId}/teams/{teamId}` — Team records (`name`, `shortName`, `color`, `logoUrl`, `captainName`, `purseLimit`, `spent`, `playerCount`, `isDemo`).
 - `seasons/{seasonId}/players/{playerId}` — Player records (`name`, `specialty`, `photoUrl`, `basePrice`, `status`: `'available' | 'sold' | 'unsold'`, `orderIndex`, `soldToTeamId`, `soldToTeamName`, `soldPrice`, `soldInRound`, `soldAt`, `lastUnsoldRound`, `isDemo`).
 - `seasons/{seasonId}/history/{eventId}` — Append-only audit trail (`type`, `playerId`, `playerName`, `teamId`, `teamName`, `amount`, `roundNumber`, `note`, `previousState`, `actorUid`, `actorEmail`, `actorName`, `actorRole`, `timestamp`).
 
@@ -84,9 +84,10 @@ A real-time, stadium-inspired cricket player auction control room built with **V
 3. **Create Cloud Firestore:**
    - Open **Build → Firestore Database → Create database**.
    - Start in production mode, then deploy/paste the rules from [`firestore.rules`](firestore.rules).
-4. **Enable Firebase Storage (optional, for uploading player photos directly):**
-   - Open **Build → Storage → Get started**.
-   - Deploy/paste the rules from [`storage.rules`](storage.rules).
+4. **Player Photos (100% Free — No Firebase Blaze/Storage Needed):**
+   - **Built-in Free Compression (Zero Setup):** Uploading an image in **Admin → Players & CSV** automatically resizes and compresses it in your browser (~15–35 KB JPEG) and stores it in Firestore's free Spark tier.
+   - **Optional Free Cloudinary CDN:** To host full-resolution images externally for free (no credit card), create a free [Cloudinary](https://cloudinary.com/) account, add an **Unsigned Upload Preset** (**Settings → Upload → Upload presets**), and set `VITE_CLOUDINARY_CLOUD_NAME` and `VITE_CLOUDINARY_UPLOAD_PRESET` in `.env.local`.
+   - **External Image URL:** Paste any public `https://...` image URL (e.g., from ImgBB, GitHub, or Cloudinary).
 5. **Register a Web App & Copy Credentials:**
    - Go to **Project Settings → General → Your apps → Web (`</>`)**.
    - Copy the config values into `.env.local`:
@@ -130,7 +131,7 @@ Player Four,Wicketkeeper,1000,
 - **Required columns:** `name`, `specialty` (also accepts aliases like `expertise`, `role`, `category`).
 - **Optional columns:** `base_price` (falls back to the season default base price if blank), `photo_url` (must start with `http://` or `https://` if provided).
 - Row-level validation highlights missing fields, duplicate names, invalid numbers, or malformed URLs before importing.
-- You can also upload player images directly to Firebase Storage from the **Add Single Player** form (max 5 MB, image files only).
+- You can also upload player images directly from the **Add Single Player** form (automatically uploads to Cloudinary if configured, or compresses into a lightweight avatar in Firestore for free—no Firebase Storage paid plan required).
 
 ---
 
