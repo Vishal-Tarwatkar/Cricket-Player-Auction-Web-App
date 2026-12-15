@@ -4,19 +4,23 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   Shield,
+  Sun,
   Trophy,
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { logoutUser } from '../services/authService.js';
 import AuthModal from './AuthModal.jsx';
 import SetupBanner from './SetupBanner.jsx';
+import SoldCelebrationModal from './SoldCelebrationModal.jsx';
 import { RoleBadge } from './StatusBadge.jsx';
 
 const NAV_ITEMS = [
@@ -29,9 +33,48 @@ const NAV_ITEMS = [
 
 export default function Layout({ children }) {
   const { user, profile, role, isAdmin } = useAuth();
-  const { season, auctionState, counts } = useSeason();
+  const {
+    season,
+    auctionState,
+    players,
+    teamsById,
+    counts,
+    loading: seasonLoading,
+  } = useSeason();
+  const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [soldAnnouncement, setSoldAnnouncement] = useState(null);
+
+  const hasInitializedSaleRef = useRef(false);
+  const seenSaleEventIdRef = useRef(null);
+
+  useEffect(() => {
+    if (seasonLoading) return;
+    const latestSale = auctionState?.lastSale || null;
+    const latestEventId = latestSale?.eventId || null;
+
+    if (!hasInitializedSaleRef.current) {
+      hasInitializedSaleRef.current = true;
+      seenSaleEventIdRef.current = latestEventId;
+      return;
+    }
+
+    if (latestEventId && latestEventId !== seenSaleEventIdRef.current) {
+      seenSaleEventIdRef.current = latestEventId;
+      setSoldAnnouncement(latestSale);
+    }
+  }, [seasonLoading, auctionState?.lastSale?.eventId]);
+
+  const soldPlayer = useMemo(() => {
+    if (!soldAnnouncement?.playerId) return null;
+    return players.find((p) => p.id === soldAnnouncement.playerId) || null;
+  }, [players, soldAnnouncement?.playerId]);
+
+  const soldTeam = useMemo(() => {
+    if (!soldAnnouncement?.teamId) return null;
+    return teamsById[soldAnnouncement.teamId] || null;
+  }, [teamsById, soldAnnouncement?.teamId]);
 
   const handleLogout = async () => {
     try {
@@ -101,8 +144,28 @@ export default function Layout({ children }) {
             ))}
           </nav>
 
-          {/* User Controls + Mobile Toggle */}
+          {/* User Controls + Theme Toggle + Mobile Toggle */}
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition"
+            >
+              {isDark ? (
+                <>
+                  <Sun className="h-4 w-4 text-amber-400" />
+                  <span className="hidden lg:inline">Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-4 w-4 text-sky-400" />
+                  <span className="hidden lg:inline">Dark</span>
+                </>
+              )}
+            </button>
+
             {user ? (
               <div className="hidden sm:flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-900/90 px-3 py-1.5">
                 <div className="text-right leading-tight">
@@ -190,6 +253,13 @@ export default function Layout({ children }) {
       </main>
 
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
+      <SoldCelebrationModal
+        sale={soldAnnouncement}
+        player={soldPlayer}
+        team={soldTeam}
+        season={season}
+        onClose={() => setSoldAnnouncement(null)}
+      />
     </div>
   );
 }

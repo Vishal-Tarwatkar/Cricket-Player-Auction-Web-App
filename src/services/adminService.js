@@ -76,6 +76,7 @@ export async function resetAuctionState(seasonId = DEFAULT_SEASON_ID, actor) {
     currentBid: null,
     leadingTeamId: null,
     leadingTeamName: null,
+    lastSale: null,
     updatedAt: serverTimestamp(),
     updatedBy: {
       actorUid: actor?.uid || 'unknown',
@@ -92,6 +93,7 @@ export async function clearCurrentBlock(seasonId = DEFAULT_SEASON_ID, actor) {
     currentBid: null,
     leadingTeamId: null,
     leadingTeamName: null,
+    lastSale: null,
     updatedAt: serverTimestamp(),
     updatedBy: {
       actorUid: actor?.uid || 'unknown',
@@ -405,6 +407,7 @@ export async function removeAllDemoData(seasonId = DEFAULT_SEASON_ID) {
       currentBid: null,
       leadingTeamId: null,
       leadingTeamName: null,
+      lastSale: null,
       updatedAt: serverTimestamp(),
     },
     { merge: true }
