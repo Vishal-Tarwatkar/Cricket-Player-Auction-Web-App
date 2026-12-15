@@ -22,6 +22,8 @@ import AuthModal from './AuthModal.jsx';
 import SetupBanner from './SetupBanner.jsx';
 import SoldCelebrationModal from './SoldCelebrationModal.jsx';
 import { RoleBadge } from './StatusBadge.jsx';
+import logoLight from '../assets/logo/opt1.png';
+import logoDark from '../assets/logo/opt4.png';
 
 const NAV_ITEMS = [
   { to: '/auction', label: 'Live Auction', icon: Gavel },
@@ -99,9 +101,11 @@ export default function Layout({ children }) {
           {/* Brand + Live Status */}
           <div className="flex items-center gap-3">
             <NavLink to="/auction" className="flex items-center gap-2.5 group">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-slate-950 shadow-lg shadow-emerald-500/20">
-                <Gavel className="h-5 w-5" />
-              </div>
+              <img
+                src={isDark ? logoDark : logoLight}
+                alt="CPL 2026 Season 7 Logo"
+                className="h-11 w-auto object-contain shrink-0 transition-transform group-hover:scale-105"
+              />
               <div className="leading-tight">
                 <span className="block font-display text-base font-extrabold tracking-tight text-white">
                   {season?.name || 'Season 7'} Auction
