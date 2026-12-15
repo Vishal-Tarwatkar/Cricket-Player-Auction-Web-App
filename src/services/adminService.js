@@ -115,6 +115,7 @@ export async function upsertTeam(seasonId = DEFAULT_SEASON_ID, teamData, teamId 
     shortName: String(teamData.shortName || '').trim().toUpperCase().slice(0, 5),
     color: teamData.color || '#10b981',
     logoUrl: String(teamData.logoUrl || '').trim(),
+    ownerName: String(teamData.ownerName || '').trim(),
     captainName: String(teamData.captainName || '').trim(),
     purseLimit: teamData.purseLimit ? Number(teamData.purseLimit) : null,
     updatedAt: serverTimestamp(),

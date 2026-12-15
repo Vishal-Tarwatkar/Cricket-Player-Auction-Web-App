@@ -12,7 +12,7 @@ export const DEFAULT_SEASON_CONFIG = {
   enablePurseLimit: true,
   defaultTeamPurse: 25000,
   enableSquadLimit: true,
-  maxSquadSize: 12,
+  maxSquadSize: 10, // 10 auction players per team (+ 1 Owner and 1 Captain added at team creation)
   playerOrder: 'sequential', // 'sequential' | 'random'
 };
 
@@ -90,6 +90,63 @@ export function pickNextCandidate(eligiblePlayers = [], orderMode = 'sequential'
 }
 
 /**
+ * Compute max bid, remaining purse, slots left, and reserve for a team.
+ *
+ * Optimum Max-Bid Formula (ensures a team can always fill its remaining auction slots
+ * at least at the season's minimum basePrice):
+ *   slotsLeft = max(0, maxSquadSize - playerCount)
+ *   reservedForRemaining = max(0, slotsLeft - 1) * seasonBasePrice
+ *   maxBid = max(0, remainingPurse - reservedForRemaining)
+ */
+export function getTeamAuctionStatus(team, season) {
+  const purseLimit = getEffectiveTeamPurse(team, season);
+  const spent = Number(team?.spent || 0);
+  const remainingPurse = Math.max(0, purseLimit - spent);
+  const playerCount = Number(team?.playerCount || 0);
+  const maxSquad = Number(season?.maxSquadSize || 0);
+  const minBaseReserve = Math.max(1, Number(season?.basePrice || 1000));
+
+  const squadLimitEnabled = Boolean(season?.enableSquadLimit && maxSquad > 0);
+  const purseLimitEnabled = Boolean(season?.enablePurseLimit);
+
+  const slotsLeft = squadLimitEnabled ? Math.max(0, maxSquad - playerCount) : null;
+  const squadFull = Boolean(squadLimitEnabled && slotsLeft <= 0);
+  const purseExhausted = Boolean(purseLimitEnabled && remainingPurse <= 0);
+
+  let reservedForRemaining = 0;
+  let maxBid = null;
+
+  if (purseLimitEnabled) {
+    if (squadLimitEnabled) {
+      if (slotsLeft <= 0) {
+        maxBid = 0;
+      } else {
+        reservedForRemaining = Math.max(0, slotsLeft - 1) * minBaseReserve;
+        maxBid = Math.max(0, remainingPurse - reservedForRemaining);
+      }
+    } else {
+      maxBid = remainingPurse;
+    }
+  }
+
+  const canBid = !squadFull && !purseExhausted && (maxBid === null || maxBid > 0);
+
+  return {
+    purseLimit,
+    spent,
+    remainingPurse,
+    playerCount,
+    maxSquad,
+    slotsLeft,
+    reservedForRemaining,
+    maxBid,
+    squadFull,
+    purseExhausted,
+    canBid,
+  };
+}
+
+/**
  * Validate whether a team can purchase a player at finalPrice.
  * Returns { valid: boolean, error?: string }
  */
@@ -117,53 +174,34 @@ export function validateSale({ player, team, finalPrice, season }) {
     };
   }
 
+  const status = getTeamAuctionStatus(team, season);
+
   if (season?.enableSquadLimit) {
     const maxSquad = Number(season.maxSquadSize || 0);
-    const currentCount = Number(team.playerCount || 0);
-    if (maxSquad > 0 && currentCount + 1 > maxSquad) {
+    if (maxSquad > 0 && status.playerCount + 1 > maxSquad) {
       return {
         valid: false,
-        error: `${team.name} has reached the squad limit (${currentCount}/${maxSquad} players).`,
+        error: `${team.name} has reached the squad limit (${status.playerCount}/${maxSquad} players).`,
       };
     }
   }
 
   if (season?.enablePurseLimit) {
-    const purseLimit = getEffectiveTeamPurse(team, season);
-    const currentSpent = Number(team.spent || 0);
-    const remaining = purseLimit - currentSpent;
-    if (currentSpent + price > purseLimit) {
+    if (status.spent + price > status.purseLimit) {
       return {
         valid: false,
-        error: `${team.name} only has ${remaining.toLocaleString()} remaining in purse (limit ${purseLimit.toLocaleString()}).`,
+        error: `${team.name} only has ${status.remainingPurse.toLocaleString()} remaining in purse (limit ${status.purseLimit.toLocaleString()}).`,
+      };
+    }
+
+    if (season?.enableSquadLimit && status.maxBid !== null && price > status.maxBid) {
+      const remainingSlotsAfterThis = Math.max(0, (status.slotsLeft || 1) - 1);
+      return {
+        valid: false,
+        error: `${team.name}'s max bid is ${status.maxBid.toLocaleString()} (must reserve ${status.reservedForRemaining.toLocaleString()} for ${remainingSlotsAfterThis} remaining slot${remainingSlotsAfterThis === 1 ? '' : 's'}).`,
       };
     }
   }
 
   return { valid: true };
-}
-
-/**
- * Compute max bid a team can currently place while respecting purse & squad rules.
- */
-export function getTeamAuctionStatus(team, season) {
-  const purseLimit = getEffectiveTeamPurse(team, season);
-  const spent = Number(team?.spent || 0);
-  const remainingPurse = Math.max(0, purseLimit - spent);
-  const playerCount = Number(team?.playerCount || 0);
-  const maxSquad = Number(season?.maxSquadSize || 0);
-
-  const squadFull = Boolean(season?.enableSquadLimit && maxSquad > 0 && playerCount >= maxSquad);
-  const purseExhausted = Boolean(season?.enablePurseLimit && remainingPurse <= 0);
-
-  return {
-    purseLimit,
-    spent,
-    remainingPurse,
-    playerCount,
-    maxSquad,
-    squadFull,
-    purseExhausted,
-    canBid: !squadFull && !purseExhausted,
-  };
 }

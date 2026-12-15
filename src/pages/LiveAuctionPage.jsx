@@ -507,9 +507,11 @@ export default function LiveAuctionPage() {
                         {teams.map((team) => {
                           const status = getTeamAuctionStatus(team, season);
                           const enteredPrice = Number(bidAmount) || effectiveBasePrice;
-                          const canAfford =
+                          const withinPurse =
                             !season?.enablePurseLimit || status.remainingPurse >= enteredPrice;
-                          const disabled = status.squadFull || !canAfford;
+                          const withinMaxBid =
+                            status.maxBid === null || status.maxBid >= enteredPrice;
+                          const disabled = status.squadFull || !withinPurse || !withinMaxBid;
                           const isSelected = selectedTeamId === team.id;
 
                           return (
@@ -518,6 +520,11 @@ export default function LiveAuctionPage() {
                               type="button"
                               disabled={disabled}
                               onClick={() => handleSelectTeam(team)}
+                              title={
+                                status.maxBid !== null
+                                  ? `Max allowed bid: ${formatCurrency(status.maxBid, season)}`
+                                  : undefined
+                              }
                               className={`group relative flex flex-col items-start rounded-xl border p-2.5 text-left transition ${
                                 isSelected
                                   ? 'border-emerald-400 bg-emerald-500/15 ring-2 ring-emerald-400/40'
@@ -539,10 +546,17 @@ export default function LiveAuctionPage() {
                               <div className="mt-1 w-full truncate text-[11px] text-slate-400">
                                 {team.name}
                               </div>
-                              <div className="mt-1 font-mono-num text-[11px] font-semibold text-emerald-300">
-                                {season?.enablePurseLimit
-                                  ? formatCompactCurrency(status.remainingPurse, season)
-                                  : formatCompactCurrency(status.spent, season)}
+                              <div className="mt-1 flex w-full items-center justify-between gap-1 font-mono-num text-[10px]">
+                                <span className="font-semibold text-emerald-300">
+                                  {season?.enablePurseLimit
+                                    ? formatCompactCurrency(status.remainingPurse, season)
+                                    : formatCompactCurrency(status.spent, season)}
+                                </span>
+                                {status.maxBid !== null && (
+                                  <span className="text-sky-300">
+                                    Max {formatCompactCurrency(status.maxBid, season)}
+                                  </span>
+                                )}
                               </div>
                             </button>
                           );
@@ -850,8 +864,12 @@ export default function LiveAuctionPage() {
                             ? formatCompactCurrency(status.remainingPurse, season)
                             : formatCompactCurrency(status.spent, season)}
                         </div>
-                        <div className="text-[10px] text-slate-500">
-                          {season?.enablePurseLimit ? 'left' : 'spent'}
+                        <div className="text-[10px] text-slate-400 font-mono-num">
+                          {status.maxBid !== null
+                            ? `Max ${formatCompactCurrency(status.maxBid, season)}`
+                            : season?.enablePurseLimit
+                              ? 'left'
+                              : 'spent'}
                         </div>
                       </div>
                     </Link>

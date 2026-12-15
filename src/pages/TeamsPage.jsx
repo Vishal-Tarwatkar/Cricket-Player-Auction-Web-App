@@ -78,10 +78,15 @@ export default function TeamsPage() {
                         </h2>
                         {team.isDemo && <DemoBadge />}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-400">
                         <span className="font-mono-num font-semibold text-slate-300">
                           {team.shortName || 'TEAM'}
                         </span>
+                        {team.ownerName && (
+                          <span>
+                            • Owner: <span className="text-slate-200">{team.ownerName}</span>
+                          </span>
+                        )}
                         {team.captainName && (
                           <span>
                             • Captain: <span className="text-slate-200">{team.captainName}</span>
@@ -97,17 +102,17 @@ export default function TeamsPage() {
                   </span>
                 </div>
 
-                <div className="mt-5 grid grid-cols-3 gap-3 text-xs">
+                <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="rounded-xl bg-slate-950/80 p-2.5 border border-slate-800/80">
-                    <span className="block text-slate-400">Players</span>
-                    <span className="mt-0.5 block font-mono-num text-base font-bold text-white">
+                    <span className="block text-slate-400">Auction Squad</span>
+                    <span className="mt-0.5 block font-mono-num text-sm font-bold text-white">
                       {status.playerCount}
                       {season?.enableSquadLimit ? `/${status.maxSquad}` : ''}
                     </span>
                   </div>
                   <div className="rounded-xl bg-slate-950/80 p-2.5 border border-slate-800/80">
                     <span className="block text-slate-400">Spent</span>
-                    <span className="mt-0.5 block font-mono-num text-base font-bold text-amber-300">
+                    <span className="mt-0.5 block font-mono-num text-sm font-bold text-amber-300">
                       {formatCurrency(status.spent, season)}
                     </span>
                   </div>
@@ -115,12 +120,20 @@ export default function TeamsPage() {
                     <span className="block text-slate-400">
                       {season?.enablePurseLimit ? 'Remaining' : 'Avg Price'}
                     </span>
-                    <span className="mt-0.5 block font-mono-num text-base font-bold text-emerald-300">
+                    <span className="mt-0.5 block font-mono-num text-sm font-bold text-emerald-300">
                       {season?.enablePurseLimit
                         ? formatCurrency(status.remainingPurse, season)
                         : status.playerCount > 0
                           ? formatCurrency(Math.round(status.spent / status.playerCount), season)
                           : '—'}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-slate-950/80 p-2.5 border border-slate-800/80">
+                    <span className="block text-slate-400">Max Bid</span>
+                    <span className="mt-0.5 block font-mono-num text-sm font-bold text-sky-300">
+                      {status.maxBid !== null
+                        ? formatCurrency(status.maxBid, season)
+                        : 'No Limit'}
                     </span>
                   </div>
                 </div>

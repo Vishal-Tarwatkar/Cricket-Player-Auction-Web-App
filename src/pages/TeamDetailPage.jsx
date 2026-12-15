@@ -111,26 +111,33 @@ export default function TeamDetailPage() {
                 </h1>
                 {team.isDemo && <DemoBadge />}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-400">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
                 <span className="rounded bg-slate-800 px-2 py-0.5 font-mono-num text-xs font-bold text-slate-200">
                   {team.shortName || 'TEAM'}
                 </span>
+                {team.ownerName && (
+                  <span>
+                    Owner: <span className="text-slate-200 font-medium">{team.ownerName}</span>
+                  </span>
+                )}
                 {team.captainName && (
                   <span>
-                    Captain / Manager:{' '}
-                    <span className="text-slate-200 font-medium">{team.captainName}</span>
+                    Captain: <span className="text-slate-200 font-medium">{team.captainName}</span>
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
-              <span className="block text-slate-400">Squad Size</span>
+              <span className="block text-slate-400">Auction Squad</span>
               <span className="mt-0.5 block font-mono-num text-xl font-bold text-white">
                 {status.playerCount}
                 {season?.enableSquadLimit ? ` / ${status.maxSquad}` : ''}
+              </span>
+              <span className="block text-[10px] text-slate-500 mt-0.5">
+                + Owner &amp; Captain
               </span>
             </div>
             <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
@@ -140,11 +147,24 @@ export default function TeamDetailPage() {
               </span>
             </div>
             {season?.enablePurseLimit && (
-              <div className="col-span-2 sm:col-span-1 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
                 <span className="block text-slate-400">Purse Left</span>
                 <span className="mt-0.5 block font-mono-num text-xl font-bold text-emerald-300">
                   {formatCurrency(status.remainingPurse, season)}
                 </span>
+              </div>
+            )}
+            {status.maxBid !== null && (
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3">
+                <span className="block text-slate-400">Max Bid Allowed</span>
+                <span className="mt-0.5 block font-mono-num text-xl font-bold text-sky-300">
+                  {formatCurrency(status.maxBid, season)}
+                </span>
+                {status.reservedForRemaining > 0 && (
+                  <span className="block text-[10px] text-slate-500 mt-0.5">
+                    Reserves {formatCurrency(status.reservedForRemaining, season)}
+                  </span>
+                )}
               </div>
             )}
           </div>

@@ -26,7 +26,7 @@ import { DemoBadge, PlayerStatusBadge, RoleBadge } from '../components/StatusBad
 import TeamLogo from '../components/TeamLogo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
-import { SPECIALTIES } from '../lib/auctionRules.js';
+import { SPECIALTIES, getTeamAuctionStatus } from '../lib/auctionRules.js';
 import { parsePlayersCsv, SAMPLE_CSV_CONTENT } from '../lib/csvParser.js';
 import { formatCurrency } from '../lib/formatters.js';
 import {
@@ -212,7 +212,7 @@ function SeasonTab({ seasonId, season, auctionState, actor }) {
     enablePurseLimit: Boolean(season.enablePurseLimit),
     defaultTeamPurse: season.defaultTeamPurse || 25000,
     enableSquadLimit: Boolean(season.enableSquadLimit),
-    maxSquadSize: season.maxSquadSize || 12,
+    maxSquadSize: season.maxSquadSize || 10,
     playerOrder: season.playerOrder || 'sequential',
   });
   const [saving, setSaving] = useState(false);
@@ -228,7 +228,7 @@ function SeasonTab({ seasonId, season, auctionState, actor }) {
       enablePurseLimit: Boolean(season.enablePurseLimit),
       defaultTeamPurse: season.defaultTeamPurse || 25000,
       enableSquadLimit: Boolean(season.enableSquadLimit),
-      maxSquadSize: season.maxSquadSize || 12,
+      maxSquadSize: season.maxSquadSize || 10,
       playerOrder: season.playerOrder || 'sequential',
     });
   }, [season]);
@@ -374,7 +374,9 @@ function SeasonTab({ seasonId, season, auctionState, actor }) {
             </label>
             {form.enableSquadLimit && (
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Max Players per Team</label>
+                <label className="block text-xs text-slate-400 mb-1">
+                  Auction Players per Team (excludes Owner &amp; Captain)
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -384,10 +386,25 @@ function SeasonTab({ seasonId, season, auctionState, actor }) {
                   }
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono-num text-sm text-white"
                 />
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Max Bid reserves base price for each remaining empty slot automatically.
+                </p>
               </div>
             )}
           </div>
         </div>
+
+        {form.enablePurseLimit &&
+          form.enableSquadLimit &&
+          Number(form.defaultTeamPurse) < Number(form.maxSquadSize) * Number(form.basePrice) && (
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+              <strong>Purse Warning:</strong> Default Team Purse (
+              {Number(form.defaultTeamPurse).toLocaleString()}) is less than{' '}
+              {form.maxSquadSize} slots × {Number(form.basePrice).toLocaleString()} base price (
+              {(Number(form.maxSquadSize) * Number(form.basePrice)).toLocaleString()}). Teams will
+              not be able to buy a full squad at base price.
+            </div>
+          )}
 
         <button
           type="submit"
@@ -478,6 +495,7 @@ function TeamsTab({ seasonId, season, teams }) {
     shortName: '',
     color: '#10b981',
     logoUrl: '',
+    ownerName: '',
     captainName: '',
     purseLimit: '',
   });
@@ -491,6 +509,7 @@ function TeamsTab({ seasonId, season, teams }) {
       shortName: '',
       color: '#10b981',
       logoUrl: '',
+      ownerName: '',
       captainName: '',
       purseLimit: '',
     });
@@ -626,17 +645,40 @@ function TeamsTab({ seasonId, season, teams }) {
           </div>
         </div>
 
-        <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1">
-            Captain / Manager (optional)
-          </label>
-          <input
-            type="text"
-            value={form.captainName}
-            onChange={(e) => setForm((f) => ({ ...f, captainName: e.target.value }))}
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Team Owner *
+            </label>
+            <input
+              type="text"
+              required
+              value={form.ownerName}
+              onChange={(e) => setForm((f) => ({ ...f, ownerName: e.target.value }))}
+              placeholder="Owner full name"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Team Captain *
+            </label>
+            <input
+              type="text"
+              required
+              value={form.captainName}
+              onChange={(e) => setForm((f) => ({ ...f, captainName: e.target.value }))}
+              placeholder="Captain full name"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+            />
+          </div>
         </div>
+        <p className="text-[11px] text-slate-500">
+          Owner &amp; Captain are added with the team;{' '}
+          {season?.enableSquadLimit ? season.maxSquadSize || 10 : 10} additional players join via
+          auction.
+        </p>
 
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1">
@@ -683,61 +725,73 @@ function TeamsTab({ seasonId, season, teams }) {
           <p className="py-8 text-center text-sm text-slate-400">No teams added yet.</p>
         ) : (
           <div className="space-y-2.5">
-            {teams.map((t) => (
-              <div
-                key={t.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3"
-              >
-                <div className="flex items-center gap-3">
-                  <TeamLogo team={t} size="sm" />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">{t.name}</span>
-                      {t.isDemo && <DemoBadge />}
-                    </div>
-                    <div className="text-xs text-slate-400 font-mono-num">
-                      {t.playerCount || 0} players • Spent {formatCurrency(t.spent || 0, season)}
+            {teams.map((t) => {
+              const status = getTeamAuctionStatus(t, season);
+              return (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-3"
+                >
+                  <div className="flex items-center gap-3">
+                    <TeamLogo team={t} size="sm" />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-white">{t.name}</span>
+                        {t.isDemo && <DemoBadge />}
+                      </div>
+                      <div className="text-xs text-slate-400">
+                        {t.ownerName ? `Owner: ${t.ownerName}` : 'No owner'} •{' '}
+                        {t.captainName ? `Capt: ${t.captainName}` : 'No captain'}
+                      </div>
+                      <div className="text-xs text-slate-400 font-mono-num">
+                        {status.playerCount}
+                        {season?.enableSquadLimit ? `/${status.maxSquad}` : ''} auction players •
+                        Spent {formatCurrency(status.spent, season)}
+                        {status.maxBid !== null &&
+                          ` • Max Bid ${formatCurrency(status.maxBid, season)}`}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingId(t.id);
-                      setForm({
-                        name: t.name || '',
-                        shortName: t.shortName || '',
-                        color: t.color || '#10b981',
-                        logoUrl: t.logoUrl || '',
-                        captainName: t.captainName || '',
-                        purseLimit: t.purseLimit || '',
-                      });
-                    }}
-                    className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
-                    aria-label={`Edit ${t.name}`}
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await deleteTeam(seasonId, t);
-                        toast.success(`Deleted ${t.name}`);
-                      } catch (err) {
-                        toast.error(err?.message || 'Cannot delete team');
-                      }
-                    }}
-                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-300 hover:bg-rose-500/20"
-                    aria-label={`Delete ${t.name}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingId(t.id);
+                        setForm({
+                          name: t.name || '',
+                          shortName: t.shortName || '',
+                          color: t.color || '#10b981',
+                          logoUrl: t.logoUrl || '',
+                          ownerName: t.ownerName || '',
+                          captainName: t.captainName || '',
+                          purseLimit: t.purseLimit || '',
+                        });
+                      }}
+                      className="rounded-lg border border-slate-700 bg-slate-800 p-2 text-slate-300 hover:text-white"
+                      aria-label={`Edit ${t.name}`}
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await deleteTeam(seasonId, t);
+                          toast.success(`Deleted ${t.name}`);
+                        } catch (err) {
+                          toast.error(err?.message || 'Cannot delete team');
+                        }
+                      }}
+                      className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-rose-300 hover:bg-rose-500/20"
+                      aria-label={`Delete ${t.name}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -752,7 +806,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
     name: '',
-    specialty: 'Batsman',
+    specialty: '',
     basePrice: '',
     photoUrl: '',
   });
@@ -797,7 +851,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
       await upsertPlayer(seasonId, form, editingId, players.length);
       toast.success(editingId ? 'Player updated' : 'Player added');
       setEditingId(null);
-      setForm({ name: '', specialty: 'Batsman', basePrice: '', photoUrl: '' });
+      setForm({ name: '', specialty: '', basePrice: '', photoUrl: '' });
     } catch (err) {
       toast.error(err?.message || 'Failed to save player');
     } finally {
@@ -884,6 +938,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
                 list="specialty-options"
                 value={form.specialty}
                 onChange={(e) => setForm((f) => ({ ...f, specialty: e.target.value }))}
+                placeholder="Select or type specialty"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
               />
               <datalist id="specialty-options">
@@ -965,7 +1020,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
                 type="button"
                 onClick={() => {
                   setEditingId(null);
-                  setForm({ name: '', specialty: 'Batsman', basePrice: '', photoUrl: '' });
+                  setForm({ name: '', specialty: '', basePrice: '', photoUrl: '' });
                 }}
                 className="rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-300"
               >
