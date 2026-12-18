@@ -1,15 +1,17 @@
-import { ArrowLeft, Download, Users } from 'lucide-react';
+import { ArrowLeft, Crown, Download, Users } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PlayerAvatar from '../components/PlayerAvatar.jsx';
 import { DemoBadge } from '../components/StatusBadge.jsx';
 import TeamLogo from '../components/TeamLogo.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useSeason } from '../context/SeasonContext.jsx';
 import { getEffectiveBasePrice, getTeamAuctionStatus } from '../lib/auctionRules.js';
 import { formatCurrency, formatTimestamp } from '../lib/formatters.js';
 
 export default function TeamDetailPage() {
   const { teamId } = useParams();
+  const { isAdmin } = useAuth();
   const { teamsById, players, season, loading } = useSeason();
   const team = teamsById[teamId];
 
@@ -19,26 +21,54 @@ export default function TeamDetailPage() {
       .sort((a, b) => Number(b.soldPrice || 0) - Number(a.soldPrice || 0));
   }, [players, teamId]);
 
+  const combinedSheet = useMemo(() => {
+    if (!team) return [];
+    const list = [];
+    if (team.captainName) {
+      list.push({
+        id: `captain-${team.id}`,
+        isCaptain: true,
+        name: team.captainName,
+        specialty: team.captainSpecialty || 'Captain',
+        photoUrl: team.captainPhotoUrl || '',
+      });
+    }
+    return [...list, ...roster];
+  }, [team, roster]);
+
   const specialtyBreakdown = useMemo(() => {
     const counts = {};
-    roster.forEach((p) => {
+    combinedSheet.forEach((p) => {
       const key = p.specialty || 'Other';
       counts[key] = (counts[key] || 0) + 1;
     });
     return Object.entries(counts);
-  }, [roster]);
+  }, [combinedSheet]);
 
   const handleDownloadSheet = () => {
     if (!team) return;
+    const header = isAdmin
+      ? ['Player Name', 'Role', 'Specialty', 'Base Price', 'Purchase Price', 'Round']
+      : ['Player Name', 'Role', 'Specialty'];
+
     const rows = [
-      ['Player Name', 'Specialty', 'Base Price', 'Purchase Price', 'Round'],
-      ...roster.map((p) => [
-        `"${String(p.name).replace(/"/g, '""')}"`,
-        `"${String(p.specialty || '').replace(/"/g, '""')}"`,
-        getEffectiveBasePrice(p, season),
-        p.soldPrice || 0,
-        p.soldInRound || 1,
-      ]),
+      header,
+      ...combinedSheet.map((p) => {
+        const baseCols = [
+          `"${String(p.name).replace(/"/g, '""')}"`,
+          p.isCaptain ? 'Captain' : 'Auction Player',
+          `"${String(p.specialty || '').replace(/"/g, '""')}"`,
+        ];
+        if (!isAdmin) return baseCols;
+        return p.isCaptain
+          ? [...baseCols, '—', '—', '—']
+          : [
+              ...baseCols,
+              getEffectiveBasePrice(p, season),
+              p.soldPrice || 0,
+              p.soldInRound || 1,
+            ];
+      }),
     ];
     const csv = rows.map((r) => r.join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -87,7 +117,7 @@ export default function TeamDetailPage() {
         <button
           type="button"
           onClick={handleDownloadSheet}
-          disabled={roster.length === 0}
+          disabled={combinedSheet.length === 0}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-40"
         >
           <Download className="h-4 w-4" />
@@ -122,7 +152,11 @@ export default function TeamDetailPage() {
                 )}
                 {team.captainName && (
                   <span>
-                    Captain: <span className="text-slate-200 font-medium">{team.captainName}</span>
+                    Captain:{' '}
+                    <span className="text-slate-200 font-medium">
+                      {team.captainName}
+                      {team.captainSpecialty ? ` (${team.captainSpecialty})` : ''}
+                    </span>
                   </span>
                 )}
               </div>
@@ -188,15 +222,15 @@ export default function TeamDetailPage() {
       <section className="rounded-2xl border border-slate-800 bg-slate-900/80 overflow-hidden">
         <div className="border-b border-slate-800 px-5 py-4 flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-white">
-            Team Player Sheet ({roster.length})
+            Team Player Sheet ({combinedSheet.length})
           </h2>
         </div>
 
-        {roster.length === 0 ? (
+        {combinedSheet.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <Users className="mx-auto h-9 w-9 text-slate-600" />
             <p className="text-sm text-slate-400">
-              No players purchased by {team.name} yet.
+              No players on {team.name} yet.
             </p>
           </div>
         ) : (
@@ -207,14 +241,18 @@ export default function TeamDetailPage() {
                   <th className="px-5 py-3">#</th>
                   <th className="px-5 py-3">Player</th>
                   <th className="px-5 py-3">Specialty</th>
-                  <th className="px-5 py-3">Base Price</th>
-                  <th className="px-5 py-3">Purchase Price</th>
-                  <th className="px-5 py-3">Round</th>
-                  <th className="px-5 py-3">Acquired</th>
+                  {isAdmin && (
+                    <>
+                      <th className="px-5 py-3">Base Price</th>
+                      <th className="px-5 py-3">Purchase Price</th>
+                      <th className="px-5 py-3">Round</th>
+                      <th className="px-5 py-3">Acquired</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
-                {roster.map((player, idx) => (
+                {combinedSheet.map((player, idx) => (
                   <tr key={player.id} className="hover:bg-slate-800/40">
                     <td className="px-5 py-3.5 font-mono-num text-xs text-slate-400">
                       {idx + 1}
@@ -227,24 +265,40 @@ export default function TeamDetailPage() {
                           size="sm"
                           accentColor={team.color}
                         />
-                        <span className="font-semibold text-white">{player.name}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-white">{player.name}</span>
+                          {player.isCaptain && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-300 border border-amber-500/30">
+                              <Crown className="h-3 w-3" />
+                              Captain
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-amber-300/90 font-medium">
                       {player.specialty}
                     </td>
-                    <td className="px-5 py-3.5 font-mono-num text-slate-300">
-                      {formatCurrency(getEffectiveBasePrice(player, season), season)}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono-num font-bold text-emerald-300">
-                      {formatCurrency(player.soldPrice, season)}
-                    </td>
-                    <td className="px-5 py-3.5 font-mono-num text-xs text-slate-400">
-                      R{player.soldInRound || 1}
-                    </td>
-                    <td className="px-5 py-3.5 text-xs text-slate-400">
-                      {formatTimestamp(player.soldAt)}
-                    </td>
+                    {isAdmin && (
+                      <>
+                        <td className="px-5 py-3.5 font-mono-num text-slate-300">
+                          {player.isCaptain
+                            ? '—'
+                            : formatCurrency(getEffectiveBasePrice(player, season), season)}
+                        </td>
+                        <td className="px-5 py-3.5 font-mono-num font-bold text-emerald-300">
+                          {player.isCaptain
+                            ? '—'
+                            : formatCurrency(player.soldPrice, season)}
+                        </td>
+                        <td className="px-5 py-3.5 font-mono-num text-xs text-slate-400">
+                          {player.isCaptain ? '—' : `R${player.soldInRound || 1}`}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-slate-400">
+                          {player.isCaptain ? 'Direct Squad' : formatTimestamp(player.soldAt)}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

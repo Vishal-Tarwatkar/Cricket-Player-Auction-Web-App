@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   orderBy,
@@ -119,6 +120,8 @@ export async function upsertTeam(seasonId = DEFAULT_SEASON_ID, teamData, teamId 
     logoUrl: String(teamData.logoUrl || '').trim(),
     ownerName: String(teamData.ownerName || '').trim(),
     captainName: String(teamData.captainName || '').trim(),
+    captainSpecialty: String(teamData.captainSpecialty || '').trim(),
+    captainPhotoUrl: String(teamData.captainPhotoUrl || '').trim(),
     purseLimit: teamData.purseLimit ? Number(teamData.purseLimit) : null,
     updatedAt: serverTimestamp(),
   };
@@ -315,28 +318,55 @@ export async function bulkImportPlayers(seasonId = DEFAULT_SEASON_ID, playersToI
 // Demo Data Seeding & Cleanup
 // ---------------------------------------------------------------------------
 
-export async function seedDemoSeasonData(seasonId = DEFAULT_SEASON_ID, basePrice = 1000) {
+export async function seedDemoSeasonData(
+  seasonId = DEFAULT_SEASON_ID,
+  basePrice = 1000,
+  {
+    teamCount = 10,
+    playerCount = 100,
+    existingTeamsCount = 0,
+    existingPlayersCount = 0,
+  } = {}
+) {
   assertDb();
   const batch = writeBatch(db);
 
-  // Ensure season document exists
+  // Ensure season document exists without overwriting already-customized settings
   const seasonRef = doc(db, 'seasons', seasonId);
-  batch.set(
-    seasonRef,
-    {
+  const seasonSnap = await getDoc(seasonRef);
+  if (!seasonSnap.exists()) {
+    batch.set(seasonRef, {
       ...DEFAULT_SEASON_CONFIG,
       basePrice,
       demoDataSeeded: true,
       updatedAt: serverTimestamp(),
-    },
-    { merge: true }
-  );
+    });
+  } else {
+    batch.set(
+      seasonRef,
+      { demoDataSeeded: true, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+  }
 
-  // Create 10 demo teams
-  DEMO_TEAMS.forEach((team) => {
+  // Create requested number of demo teams
+  for (let i = 0; i < teamCount; i += 1) {
+    const idx = existingTeamsCount + i;
+    const template = DEMO_TEAMS[idx % DEMO_TEAMS.length];
+    const cycle = Math.floor(idx / DEMO_TEAMS.length);
+    const team =
+      cycle > 0
+        ? {
+            ...template,
+            name: `${template.name} ${cycle + 1}`,
+            shortName: `${template.shortName.slice(0, 3)}${cycle + 1}`,
+          }
+        : template;
+
     const teamRef = doc(collection(db, 'seasons', seasonId, 'teams'));
     batch.set(teamRef, {
       ...team,
+      logoUrl: '',
       purseLimit: null,
       spent: 0,
       playerCount: 0,
@@ -344,16 +374,17 @@ export async function seedDemoSeasonData(seasonId = DEFAULT_SEASON_ID, basePrice
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-  });
+  }
 
-  // Create 100 demo players
-  const demoPlayers = generateDemoPlayers(100, basePrice);
+  // Create requested number of demo players
+  const startNumber = existingPlayersCount + 1;
+  const demoPlayers = generateDemoPlayers(playerCount, basePrice, startNumber);
   demoPlayers.forEach((player, index) => {
     const playerRef = doc(collection(db, 'seasons', seasonId, 'players'));
     batch.set(playerRef, {
       ...player,
       status: 'available',
-      orderIndex: index + 1,
+      orderIndex: startNumber + index,
       soldToTeamId: null,
       soldToTeamName: null,
       soldPrice: null,

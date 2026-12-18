@@ -497,9 +497,12 @@ function TeamsTab({ seasonId, season, teams }) {
     logoUrl: '',
     ownerName: '',
     captainName: '',
+    captainSpecialty: '',
+    captainPhotoUrl: '',
     purseLimit: '',
   });
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [uploadingCaptainPhoto, setUploadingCaptainPhoto] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const resetForm = () => {
@@ -511,8 +514,30 @@ function TeamsTab({ seasonId, season, teams }) {
       logoUrl: '',
       ownerName: '',
       captainName: '',
+      captainSpecialty: '',
+      captainPhotoUrl: '',
       purseLimit: '',
     });
+  };
+
+  const handleCaptainPhotoUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingCaptainPhoto(true);
+    try {
+      const result = await uploadImageAsset(file);
+      setForm((f) => ({ ...f, captainPhotoUrl: result.url }));
+      toast.success(
+        result.provider === 'cloudinary'
+          ? 'Captain photo uploaded to Cloudinary!'
+          : 'Captain photo compressed and attached!'
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Captain photo upload failed');
+    } finally {
+      setUploadingCaptainPhoto(false);
+      e.target.value = '';
+    }
   };
 
   const handleLogoUpload = async (e) => {
@@ -525,7 +550,7 @@ function TeamsTab({ seasonId, season, teams }) {
       toast.success(
         result.provider === 'cloudinary'
           ? 'Team logo uploaded to Cloudinary!'
-          : 'Team logo compressed and attached (free inline storage)!'
+          : 'Team logo compressed and attached!'
       );
     } catch (err) {
       toast.error(err?.message || 'Team logo upload failed');
@@ -597,7 +622,7 @@ function TeamsTab({ seasonId, season, teams }) {
 
         <div>
           <label className="block text-xs font-medium text-slate-300 mb-1">
-            Team Logo URL (or upload free below)
+            Team Logo URL (or upload below)
           </label>
           <div className="flex items-center gap-2">
             <input
@@ -624,7 +649,7 @@ function TeamsTab({ seasonId, season, teams }) {
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
               <Upload className="h-3.5 w-3.5" />
-              {uploadingLogo ? 'Processing...' : 'Upload Logo (Free)'}
+              {uploadingLogo ? 'Processing...' : 'Upload Logo'}
               <input
                 type="file"
                 accept="image/*"
@@ -674,8 +699,83 @@ function TeamsTab({ seasonId, season, teams }) {
             />
           </div>
         </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-3">
+          <div className="text-xs font-semibold text-amber-300">
+            Playing Captain Profile (No Base Price — Listed in Players &amp; Team)
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Captain Specialty / Expertise *
+            </label>
+            <input
+              type="text"
+              required
+              list="captain-specialty-options"
+              value={form.captainSpecialty}
+              onChange={(e) => setForm((f) => ({ ...f, captainSpecialty: e.target.value }))}
+              placeholder="Select or type specialty"
+              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+            />
+            <datalist id="captain-specialty-options">
+              {SPECIALTIES.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1">
+              Captain Photo URL (or upload below)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={form.captainPhotoUrl.startsWith('data:image/') ? '' : form.captainPhotoUrl}
+                onChange={(e) => setForm((f) => ({ ...f, captainPhotoUrl: e.target.value }))}
+                placeholder={
+                  form.captainPhotoUrl.startsWith('data:image/')
+                    ? 'Compressed photo attached (paste https:// URL to replace)'
+                    : 'https://...'
+                }
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 text-sm text-white"
+              />
+              {form.captainPhotoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, captainPhotoUrl: '' }))}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs text-slate-300 hover:text-white"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingCaptainPhoto ? 'Processing...' : 'Upload Captain Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleCaptainPhotoUpload}
+                  disabled={uploadingCaptainPhoto}
+                  className="hidden"
+                />
+              </label>
+              {form.captainPhotoUrl && (
+                <PlayerAvatar
+                  name={form.captainName || 'Captain'}
+                  photoUrl={form.captainPhotoUrl}
+                  size="sm"
+                  accentColor={form.color}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+
         <p className="text-[11px] text-slate-500">
-          Owner &amp; Captain are added with the team;{' '}
+          Owner &amp; Playing Captain are added with the team;{' '}
           {season?.enableSquadLimit ? season.maxSquadSize || 10 : 10} additional players join via
           auction.
         </p>
@@ -696,7 +796,7 @@ function TeamsTab({ seasonId, season, teams }) {
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={saving || uploadingLogo}
+            disabled={saving || uploadingLogo || uploadingCaptainPhoto}
             className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
@@ -741,7 +841,9 @@ function TeamsTab({ seasonId, season, teams }) {
                       </div>
                       <div className="text-xs text-slate-400">
                         {t.ownerName ? `Owner: ${t.ownerName}` : 'No owner'} •{' '}
-                        {t.captainName ? `Capt: ${t.captainName}` : 'No captain'}
+                        {t.captainName
+                          ? `Capt: ${t.captainName}${t.captainSpecialty ? ` (${t.captainSpecialty})` : ''}`
+                          : 'No captain'}
                       </div>
                       <div className="text-xs text-slate-400 font-mono-num">
                         {status.playerCount}
@@ -765,6 +867,8 @@ function TeamsTab({ seasonId, season, teams }) {
                           logoUrl: t.logoUrl || '',
                           ownerName: t.ownerName || '',
                           captainName: t.captainName || '',
+                          captainSpecialty: t.captainSpecialty || '',
+                          captainPhotoUrl: t.captainPhotoUrl || '',
                           purseLimit: t.purseLimit || '',
                         });
                       }}
@@ -834,7 +938,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
       toast.success(
         result.provider === 'cloudinary'
           ? 'Photo uploaded to Cloudinary!'
-          : 'Photo compressed and attached (free inline storage)!'
+          : 'Photo compressed and attached!'
       );
     } catch (err) {
       toast.error(err?.message || 'Photo upload failed');
@@ -964,7 +1068,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1">
-              Photo URL (or upload free below)
+              Photo URL (or upload below)
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -991,7 +1095,7 @@ function PlayersTab({ seasonId, season, players, currentPlayerId }) {
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
                 <Upload className="h-3.5 w-3.5" />
-                {uploadingPhoto ? 'Processing...' : 'Upload Image (Free)'}
+                {uploadingPhoto ? 'Processing...' : 'Upload Image'}
                 <input
                   type="file"
                   accept="image/*"
@@ -1455,15 +1559,16 @@ function DemoTab({ seasonId, season, counts, teamsCount }) {
       <div>
         <div className="flex items-center gap-2">
           <h2 className="font-display text-lg font-bold text-white">
-            Synthetic Demo Dataset (10 Teams, 100 Players)
+            Synthetic Demo Dataset Generator
           </h2>
           <DemoBadge />
         </div>
         <p className="mt-2 text-xs text-slate-300 leading-relaxed">
-          Load clearly labeled synthetic test records (<code className="text-purple-300">Demo Strikers</code>,{' '}
-          <code className="text-purple-300">Demo Player 001</code>–<code className="text-purple-300">100</code>) to
-          rehearse the auction workflow before your live event. Demo records are never presented as
-          real players and can be wiped in one click.
+          Generate clearly labeled synthetic test records (<code className="text-purple-300">Demo Strikers</code>,{' '}
+          <code className="text-purple-300">Demo Player 001</code>…) to rehearse the auction workflow
+          quickly—either a <strong>1 Team + 10 Players</strong> quick test or the full{' '}
+          <strong>10 Teams + 100 Players</strong> simulation. Demo records can be wiped in one
+          click.
         </p>
       </div>
 
@@ -1485,17 +1590,39 @@ function DemoTab({ seasonId, season, counts, teamsCount }) {
           disabled={busy}
           onClick={() =>
             setConfirmAction({
-              type: 'seed',
-              title: 'Load Synthetic Demo Data',
+              type: 'seed_small',
+              teamCount: 1,
+              playerCount: 10,
+              title: 'Generate 1 Demo Team & 10 Players',
               message:
-                'Add 10 synthetic demo teams and 100 synthetic demo players (tagged DEMO) to test the auction?',
-              confirmLabel: 'Load Demo Data',
+                'Add 1 synthetic demo team and 10 synthetic demo players (tagged DEMO) for a quick auction test?',
+              confirmLabel: 'Generate 1 Team & 10 Players',
+              variant: 'primary',
+            })
+          }
+          className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+        >
+          Generate 1 Team & 10 Players
+        </button>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            setConfirmAction({
+              type: 'seed_full',
+              teamCount: 10,
+              playerCount: 100,
+              title: 'Load 10 Demo Teams & 100 Players',
+              message:
+                'Add 10 synthetic demo teams and 100 synthetic demo players (tagged DEMO) to test the full auction?',
+              confirmLabel: 'Load 10 Teams & 100 Players',
               variant: 'primary',
             })
           }
           className="rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-purple-500 disabled:opacity-50"
         >
-          Load 10 Demo Teams & 100 Players
+          Load 10 Teams & 100 Players
         </button>
 
         <button
@@ -1527,9 +1654,16 @@ function DemoTab({ seasonId, season, counts, teamsCount }) {
         onConfirm={async () => {
           setBusy(true);
           try {
-            if (confirmAction.type === 'seed') {
-              await seedDemoSeasonData(seasonId, season.basePrice);
-              toast.success('Loaded 10 demo teams and 100 demo players!');
+            if (confirmAction.type === 'seed_small' || confirmAction.type === 'seed_full') {
+              await seedDemoSeasonData(seasonId, season.basePrice, {
+                teamCount: confirmAction.teamCount,
+                playerCount: confirmAction.playerCount,
+                existingTeamsCount: teamsCount,
+                existingPlayersCount: counts.total,
+              });
+              toast.success(
+                `Loaded ${confirmAction.teamCount} demo team${confirmAction.teamCount > 1 ? 's' : ''} and ${confirmAction.playerCount} demo players!`
+              );
             } else {
               const deleted = await removeAllDemoData(seasonId);
               toast.success(`Removed ${deleted} demo records`);
