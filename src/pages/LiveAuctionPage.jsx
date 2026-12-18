@@ -232,6 +232,17 @@ export default function LiveAuctionPage() {
       } else if (confirmAction.type === 'complete_round') {
         await completeCurrentRound({ seasonId, players, actor });
         toast.success(`Round ${auctionState.roundNumber} marked complete!`);
+      } else if (confirmAction.type === 'complete_and_start_unsold') {
+        await completeCurrentRound({ seasonId, players, actor });
+        const res = await startAuctionRound({
+          seasonId,
+          poolType: 'unsold',
+          eligibleCount: confirmAction.eligibleCount,
+          actor,
+        });
+        toast.success(
+          `Round ${res.roundNumber} started with ${confirmAction.eligibleCount} Unsold players!`
+        );
       }
       setConfirmAction(null);
     } catch (err) {
@@ -703,7 +714,7 @@ export default function LiveAuctionPage() {
                   </div>
 
                   {isOperator && (
-                    <div className="pt-2">
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                       {eligiblePlayers.length > 0 ? (
                         <button
                           type="button"
@@ -719,22 +730,43 @@ export default function LiveAuctionPage() {
                           {submitting ? 'Drawing...' : 'Draw Next Player'}
                         </button>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmAction({
-                              type: 'complete_round',
-                              title: `Complete Round ${auctionState.roundNumber}`,
-                              message: `All players in Round ${auctionState.roundNumber} are processed. Close this round now?`,
-                              variant: 'primary',
-                              confirmLabel: 'Complete Round',
-                            })
-                          }
-                          className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3.5 font-display text-base font-bold text-slate-950 hover:bg-amber-400"
-                        >
-                          <Flag className="h-5 w-5" />
-                          Complete Round {auctionState.roundNumber}
-                        </button>
+                        <>
+                          {counts.unsold > 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmAction({
+                                  type: 'complete_and_start_unsold',
+                                  eligibleCount: counts.unsold,
+                                  title: `Start Unsold Queue (Round ${(auctionState.roundNumber || 1) + 1})`,
+                                  message: `Complete Round ${auctionState.roundNumber} and bring the ${counts.unsold} Unsold players back to auction so teams with remaining purse can bid?`,
+                                  variant: 'primary',
+                                  confirmLabel: `Start Round ${(auctionState.roundNumber || 1) + 1} (${counts.unsold} Unsold)`,
+                                })
+                              }
+                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 font-display text-sm sm:text-base font-bold text-white hover:bg-emerald-500 shadow-lg shadow-emerald-600/25"
+                            >
+                              <Play className="h-5 w-5" />
+                              Auction Unsold Queue ({counts.unsold} Players)
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmAction({
+                                type: 'complete_round',
+                                title: `Complete Round ${auctionState.roundNumber}`,
+                                message: `All players in Round ${auctionState.roundNumber} are processed. Close this round now?`,
+                                variant: 'primary',
+                                confirmLabel: 'Complete Round',
+                              })
+                            }
+                            className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-3.5 font-display text-sm sm:text-base font-bold text-slate-950 hover:bg-amber-400"
+                          >
+                            <Flag className="h-5 w-5" />
+                            Complete Round {auctionState.roundNumber}
+                          </button>
+                        </>
                       )}
                     </div>
                   )}

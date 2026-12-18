@@ -562,18 +562,6 @@ export async function markCurrentPlayerUnsold({
       currentBid: null,
       leadingTeamId: null,
       leadingTeamName: null,
-      lastSale: {
-        eventId: historyRef.id,
-        playerId: player.id,
-        playerName: player.name,
-        playerSpecialty: player.specialty || '',
-        teamId: team.id,
-        teamName: team.name,
-        teamShortName: team.shortName || '',
-        teamColor: team.color || '#10b981',
-        amount: numericPrice,
-        roundNumber: state.roundNumber || 1,
-      },
       updatedAt: serverTimestamp(),
       updatedBy: actorMeta,
     });

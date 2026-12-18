@@ -14,23 +14,36 @@ function getInitialTheme() {
   return 'dark';
 }
 
+function saveThemePreference(nextTheme) {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(getInitialTheme);
+  const [theme, setThemeState] = useState(getInitialTheme);
 
   useEffect(() => {
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(theme);
     root.style.colorScheme = theme;
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage write errors
-    }
   }, [theme]);
 
+  const setTheme = (nextTheme) => {
+    const resolved = nextTheme === 'light' ? 'light' : 'dark';
+    saveThemePreference(resolved);
+    setThemeState(resolved);
+  };
+
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setThemeState((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      saveThemePreference(next);
+      return next;
+    });
   };
 
   return (
